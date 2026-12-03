@@ -6,6 +6,35 @@ const Device = require('../models/Device');
 const DeviceHistory = require('../models/DeviceHistory');
 const { reverseGeocode } = require('../services/geolocationService');
 
+const isValidCoordinatePair = (latitude, longitude) => (
+  Number.isFinite(latitude)
+  && Number.isFinite(longitude)
+  && latitude >= -90
+  && latitude <= 90
+  && longitude >= -180
+  && longitude <= 180
+  && (latitude !== 0 || longitude !== 0)
+);
+
+const isInsideIndiaBounds = (latitude, longitude) => (
+  latitude >= 6 && latitude <= 38.5 && longitude >= 68 && longitude <= 98
+);
+
+const normalizeMapCoordinates = (latitudeValue, longitudeValue) => {
+  const latitude = Number(latitudeValue);
+  const longitude = Number(longitudeValue);
+
+  if (isValidCoordinatePair(latitude, longitude) && isInsideIndiaBounds(latitude, longitude)) {
+    return { latitude, longitude };
+  }
+
+  if (isValidCoordinatePair(longitude, latitude) && isInsideIndiaBounds(longitude, latitude)) {
+    return { latitude: longitude, longitude: latitude };
+  }
+
+  return null;
+};
+
 const parseCoordinatePair = (value) => {
   if (typeof value !== 'string') return null;
 
@@ -15,11 +44,7 @@ const parseCoordinatePair = (value) => {
   const latitude = parseFloat(match[1]);
   const longitude = parseFloat(match[2]);
 
-  if (Number.isNaN(latitude) || Number.isNaN(longitude) || (latitude === 0 && longitude === 0)) {
-    return null;
-  }
-
-  return { latitude, longitude };
+  return normalizeMapCoordinates(latitude, longitude);
 };
 
 const getCoordinateFromData = (currentData = {}) => {
@@ -33,11 +58,7 @@ const getCoordinateFromData = (currentData = {}) => {
   const parsedLatitude = parseFloat(latitude);
   const parsedLongitude = parseFloat(longitude);
 
-  if (Number.isNaN(parsedLatitude) || Number.isNaN(parsedLongitude) || (parsedLatitude === 0 && parsedLongitude === 0)) {
-    return null;
-  }
-
-  return { latitude: parsedLatitude, longitude: parsedLongitude };
+  return normalizeMapCoordinates(parsedLatitude, parsedLongitude);
 };
 
 const getTelemetryObject = (telemetryData) => {
@@ -108,8 +129,10 @@ const getMapDeviceDto = async (device, latestTelemetry = null) => {
     locationName = await reverseGeocode(locationCoordinates.latitude, locationCoordinates.longitude);
   }
 
-  const status = latestTelemetry?.status || device.status?.state || 'offline';
-  const lastSeen = latestTelemetry?.timestamp || device.status?.lastSeen || null;
+  // Device.status is maintained by the status monitor. Telemetry.status
+  // defaults to "online" and must not override an offline device.
+  const status = device.status?.state || latestTelemetry?.status || 'offline';
+  const lastSeen = device.status?.lastSeen || latestTelemetry?.timestamp || null;
 
   return {
     deviceId: device.deviceId,

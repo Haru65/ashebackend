@@ -8,6 +8,24 @@ const alarmMonitoringService = require('./alarmMonitoringService');
 const powerStatusMonitoringService = require('./powerStatusMonitoringService');
 const { reverseGeocode } = require('./geolocationService');
 
+function normalizeIndiaCoordinates(latitudeValue, longitudeValue) {
+  const latitude = Number(latitudeValue);
+  const longitude = Number(longitudeValue);
+  const valid = (lat, lon) => Number.isFinite(lat)
+    && Number.isFinite(lon)
+    && lat >= 6
+    && lat <= 38.5
+    && lon >= 68
+    && lon <= 98;
+
+  if (valid(latitude, longitude)) return { latitude, longitude };
+  if (valid(longitude, latitude)) {
+    console.warn(`⚠️ Correcting likely swapped map coordinates: ${latitude}, ${longitude}`);
+    return { latitude: longitude, longitude: latitude };
+  }
+  return null;
+}
+
 // Helper function to convert degree format coordinates to decimal
 // Format: "19°03'N" or "072°52'E" -> 19.05 or -72.87
 function convertDegreesToDecimal(degreeStr) {
@@ -63,12 +81,7 @@ function parseLocationString(locationStr) {
       }
     }
     
-    // Return null if coordinates are 0,0 or invalid
-    if (lat !== null && lon !== null && (lat !== 0 || lon !== 0)) {
-      return { latitude: lat, longitude: lon };
-    }
-    
-    return null;
+    return normalizeIndiaCoordinates(lat, lon);
   } catch (e) {
     console.warn('Error parsing location string:', e.message);
     return null;
@@ -139,6 +152,12 @@ class MQTTService {
         this.socketIO.emit('connectionStatus', connectionStatus);
       }
     }, 3000); // 3 seconds - balanced for real-time updates without flooding
+
+    // Reconcile map activity even when every device has stopped publishing.
+    // Without this timer, no MQTT message means no offline map update.
+    setInterval(() => {
+      this.emitActiveDevicesLocationsSummary();
+    }, 10000);
     
     // Initialize device management service
     try {
@@ -2573,17 +2592,17 @@ class MQTTService {
       
       if (rawLatitude && rawLongitude && rawLatitude !== '' && rawLongitude !== '') {
         // Convert DMS format to decimal if needed
-        const lat = typeof rawLatitude === 'string' && rawLatitude.includes('°') 
+        const parsedLat = typeof rawLatitude === 'string' && rawLatitude.includes('°')
           ? this.convertDMSToDecimal(rawLatitude)
           : parseFloat(rawLatitude);
         
-        const lon = typeof rawLongitude === 'string' && rawLongitude.includes('°')
+        const parsedLon = typeof rawLongitude === 'string' && rawLongitude.includes('°')
           ? this.convertDMSToDecimal(rawLongitude)
           : parseFloat(rawLongitude);
+        const coordinates = normalizeIndiaCoordinates(parsedLat, parsedLon);
         
-        // Only update if both are valid decimal numbers AND not zero/null coordinates
-        if (!isNaN(lat) && !isNaN(lon) && (lat !== 0 || lon !== 0)) {
-          updateData.location = `${lat}, ${lon}`;
+        if (coordinates) {
+          updateData.location = `${coordinates.latitude}, ${coordinates.longitude}`;
           console.log(`📍 Updating device ${deviceId} location to: ${updateData.location}`);
         }
       }
@@ -2613,17 +2632,20 @@ class MQTTService {
     try {
       const dmsStr = String(dmsString).trim();
       
-      // Pattern: 19°03'N or 072°52'E
-      const pattern = /(\d+)°(\d+)'([NSEW])/i;
+      // Supports 19°03'N, 19°03.5'N and 19°03'30"N.
+      const pattern = /^(\d{1,3})°\s*(\d+(?:\.\d+)?)\s*['′]?\s*(?:(\d+(?:\.\d+)?)\s*["″]?)?\s*([NSEW])$/i;
       const match = dmsStr.match(pattern);
       
       if (!match) return null;
       
-      const degrees = parseInt(match[1]);
-      const minutes = parseInt(match[2]);
-      const direction = match[3].toUpperCase();
+      const degrees = Number(match[1]);
+      const minutes = Number(match[2]);
+      const seconds = match[3] ? Number(match[3]) : 0;
+      const direction = match[4].toUpperCase();
+
+      if (minutes >= 60 || seconds >= 60) return null;
       
-      let decimal = degrees + (minutes / 60);
+      let decimal = degrees + (minutes / 60) + (seconds / 3600);
       
       // Apply direction (S and W are negative)
       if (direction === 'S' || direction === 'W') {
@@ -2733,13 +2755,16 @@ class MQTTService {
         console.log(`✓ Raw coordinates found, attempting conversion...`);
         
         // Convert DMS format to decimal if needed
-        const lat = typeof rawLatitude === 'string' && rawLatitude.includes('°') 
+        const parsedLat = typeof rawLatitude === 'string' && rawLatitude.includes('°')
           ? this.convertDMSToDecimal(rawLatitude)
           : parseFloat(rawLatitude);
         
-        const lon = typeof rawLongitude === 'string' && rawLongitude.includes('°')
+        const parsedLon = typeof rawLongitude === 'string' && rawLongitude.includes('°')
           ? this.convertDMSToDecimal(rawLongitude)
           : parseFloat(rawLongitude);
+        const coordinates = normalizeIndiaCoordinates(parsedLat, parsedLon);
+        const lat = coordinates?.latitude ?? null;
+        const lon = coordinates?.longitude ?? null;
         
         console.log(`📐 Conversion result:`, {
           lat,
@@ -2751,7 +2776,7 @@ class MQTTService {
         });
         
         // Only set location if both are valid decimal numbers AND not zero/null coordinates
-        if (lat !== null && lon !== null && !isNaN(lat) && !isNaN(lon) && (lat !== 0 || lon !== 0)) {
+        if (coordinates) {
           console.log(`📍 Converted coordinates - Original: ${rawLatitude}, ${rawLongitude} → Decimal: ${lat}, ${lon}`);
           
           // ✅ CHECK DMS LOCATION MAP FIRST - for known device locations
@@ -3811,19 +3836,22 @@ class MQTTService {
       // Get latitude/longitude from MQTT payload
       if (rawLatitude !== undefined && rawLongitude !== undefined &&
           rawLatitude !== '' && rawLongitude !== '') {
-        latitude = typeof rawLatitude === 'string' && rawLatitude.includes('°')
+        const parsedLatitude = typeof rawLatitude === 'string' && rawLatitude.includes('°')
           ? this.convertDMSToDecimal(rawLatitude)
           : parseFloat(rawLatitude);
-        longitude = typeof rawLongitude === 'string' && rawLongitude.includes('°')
+        const parsedLongitude = typeof rawLongitude === 'string' && rawLongitude.includes('°')
           ? this.convertDMSToDecimal(rawLongitude)
           : parseFloat(rawLongitude);
+        const coordinates = normalizeIndiaCoordinates(parsedLatitude, parsedLongitude);
 
-        if (latitude === null || longitude === null || isNaN(latitude) || isNaN(longitude) ||
-            (latitude === 0 && longitude === 0)) {
+        if (!coordinates) {
           if (!usePreviousLocation()) {
             console.log(`⚠️ Device ${deviceId} has invalid LATITUDE/LONGITUDE in payload and no previous map location`);
             return;
           }
+        } else {
+          latitude = coordinates.latitude;
+          longitude = coordinates.longitude;
         }
 
         if (!locationName) {
@@ -3949,17 +3977,16 @@ class MQTTService {
         }
       }
       
-      if (activeDevices.length > 0) {
-        console.log(`🗺️ Emitting ${activeDevices.length} active device locations to frontend`);
-        
-        // Emit to frontend
-        if (this.socketIO) {
-          this.socketIO.emit('activeDevicesLocations', {
-            devices: activeDevices,
-            timestamp: new Date().toISOString(),
-            count: activeDevices.length
-          });
-        }
+      console.log(`🗺️ Emitting ${activeDevices.length} active device locations to frontend`);
+
+      // An empty summary is meaningful: it marks all previously active
+      // devices inactive on connected dashboards.
+      if (this.socketIO) {
+        this.socketIO.emit('activeDevicesLocations', {
+          devices: activeDevices,
+          timestamp: new Date().toISOString(),
+          count: activeDevices.length
+        });
       }
     } catch (error) {
       console.error('❌ Error emitting active devices locations summary:', error.message);

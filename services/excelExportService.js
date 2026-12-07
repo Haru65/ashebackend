@@ -47,6 +47,12 @@ class ExcelExportService {
       });
     }
 
+    if (normalizedModes.includes('MANUAL')) {
+      modeQueries.push({
+        event: { $in: [2, '2', 'MANUAL', 'MANUAL_MODE', 'manual'] }
+      });
+    }
+
     if (normalizedModes.includes('INST')) {
       modeQueries.push({
         event: {
@@ -90,9 +96,22 @@ class ExcelExportService {
     if (eventNum === 0 || normalizedEvent === 'NORMAL' || normalizedEvent.startsWith('NORMAL')) return 'normal';
     if (eventNum === 3 || normalizedEvent === 'DPOL' || normalizedEvent === 'DEPOL' || normalizedEvent.startsWith('DPOL') || normalizedEvent.startsWith('DEPOL')) return 'dpol';
     if (eventNum === 1 || normalizedEvent === 'INT' || normalizedEvent === 'INTERRUPT' || normalizedEvent.startsWith('INT') || normalizedEvent.startsWith('INTERRUPT')) return 'int';
+    if (eventNum === 2 || normalizedEvent === 'MANUAL' || normalizedEvent.startsWith('MANUAL')) return 'manual';
     if (eventNum === 4 || normalizedEvent === 'INST' || normalizedEvent === 'INSTANT' || normalizedEvent.startsWith('INST') || normalizedEvent.startsWith('INSTANT')) return 'inst';
 
     return null;
+  }
+
+  static formatOperatingMode(event) {
+    const labels = {
+      normal: 'Normal',
+      int: 'Interrupt auto',
+      manual: 'Interrupt manual',
+      dpol: 'DPOL',
+      inst: 'Instant off'
+    };
+    const eventType = ExcelExportService.getEventType(event);
+    return labels[eventType] || String(event ?? 'Unknown');
   }
 
   static buildTelemetryQuery({ deviceId, startDate, endDate, modes = [] } = {}) {
@@ -161,7 +180,7 @@ class ExcelExportService {
       { header: 'Status', key: 'status', width: 12 },
       { header: 'Log No', key: 'logNo', width: 12 },
       { header: 'Timestamp', key: 'timestamp', width: 25 },
-      { header: 'Mode', key: 'event', width: 15 },
+      { header: 'Operating Mode', key: 'event', width: 18 },
       { header: 'ACV', key: 'acv', width: 12 },
       { header: 'ACI', key: 'aci', width: 12 },
       { header: 'DCV', key: 'dcv', width: 12 },
@@ -227,7 +246,7 @@ class ExcelExportService {
       status: ExcelExportService.getFieldValue(record, 'status') || 'online',
       logNo: ExcelExportService.getFieldValue(record, 'logNo', 'log', 'LOG') || '',
       timestamp: ExcelExportService.formatDate(record.timestamp),
-      event: record.event || 'NORMAL',
+      event: ExcelExportService.formatOperatingMode(record.event),
       acv: ExcelExportService.getFieldValue(record, 'ACV', 'acv') || '',
       aci: ExcelExportService.getFieldValue(record, 'ACI', 'aci') || '',
       dcv: ExcelExportService.getFieldValue(record, 'DCV', 'dcv') || '',
@@ -582,7 +601,7 @@ class ExcelExportService {
             status: getFieldValue(record, 'status') || 'online',
             logNo: getFieldValue(record, 'logNo', 'log', 'LOG') || '',
             timestamp: ExcelExportService.formatDate(record.timestamp), // This will be set as text explicitly
-            event: record.event || 'NORMAL',
+            event: ExcelExportService.formatOperatingMode(record.event),
             acv: getFieldValue(record, 'ACV', 'acv') || '',
             aci: getFieldValue(record, 'ACI', 'aci') || '',
             dcv: getFieldValue(record, 'DCV', 'dcv') || '',
@@ -652,6 +671,7 @@ class ExcelExportService {
         normal: 0,
         dpol: 0,
         int: 0,
+        manual: 0,
         inst: 0
       };
 
@@ -682,10 +702,11 @@ class ExcelExportService {
         { metric: 'Date Range', value: `${startDate.toISOString().split('T')[0]} to ${endDate.toISOString().split('T')[0]}` },
         { metric: 'Total Records', value: telemetryData.length },
         { metric: 'Unique Devices', value: Object.keys(deviceCounts).length },
-        { metric: 'NORMAL Events', value: eventCounts.normal },
+        { metric: 'Normal Events', value: eventCounts.normal },
         { metric: 'DPOL Events', value: eventCounts.dpol },
-        { metric: 'INT Events', value: eventCounts.int },
-        { metric: 'INST Events', value: eventCounts.inst }
+        { metric: 'Interrupt auto Events', value: eventCounts.int },
+        { metric: 'Interrupt manual Events', value: eventCounts.manual },
+        { metric: 'Instant off Events', value: eventCounts.inst }
       ]);
 
       summarySheet.addRow({ metric: '', value: '' });
@@ -762,6 +783,7 @@ class ExcelExportService {
       normal: 0,
       dpol: 0,
       int: 0,
+      manual: 0,
       inst: 0
     };
     const deviceCounts = {};
@@ -810,10 +832,11 @@ class ExcelExportService {
       { metric: 'Matching Records', value: totalCount },
       { metric: 'Exported Records', value: recordCount },
       { metric: 'Unique Devices', value: Object.keys(deviceCounts).length },
-      { metric: 'NORMAL Events', value: eventCounts.normal },
+      { metric: 'Normal Events', value: eventCounts.normal },
       { metric: 'DPOL Events', value: eventCounts.dpol },
-      { metric: 'INT Events', value: eventCounts.int },
-      { metric: 'INST Events', value: eventCounts.inst }
+      { metric: 'Interrupt auto Events', value: eventCounts.int },
+      { metric: 'Interrupt manual Events', value: eventCounts.manual },
+      { metric: 'Instant off Events', value: eventCounts.inst }
     ].forEach(item => summarySheet.addRow(item).commit());
 
     summarySheet.addRow({ metric: '', value: '' }).commit();

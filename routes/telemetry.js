@@ -78,6 +78,9 @@ router.get('/', authenticateToken, async (req, res) => {
       } else if (modeUpper === 'INT') {
         eventCodes = [1, '1'];
         eventPatterns = ['INT', 'INTERRUPT'];
+      } else if (modeUpper === 'MANUAL') {
+        eventCodes = [2, '2'];
+        eventPatterns = ['MANUAL'];
       } else if (modeUpper === 'DPOL') {
         // Accept both DPOL and DEPOL variants - critical for matching database values
         eventCodes = [3, '3'];
@@ -607,6 +610,9 @@ router.delete('/', authenticateToken, async (req, res) => {
       } else if (modeUpper === 'INT') {
         eventCodes = [1, '1'];
         eventPatterns = ['INT', 'INTERRUPT'];
+      } else if (modeUpper === 'MANUAL') {
+        eventCodes = [2, '2'];
+        eventPatterns = ['MANUAL'];
       } else if (modeUpper === 'DPOL') {
         eventCodes = [3, '3'];
         eventPatterns = ['DPOL', 'DEPOL'];
@@ -740,6 +746,7 @@ router.delete('/', authenticateToken, async (req, res) => {
           const modeUpper = String(mode).toUpperCase().trim();
           let modePatterns = [];
           if (modeUpper === 'INT') modePatterns = ['INT', 'INTERRUPT'];
+          else if (modeUpper === 'MANUAL') modePatterns = ['MANUAL'];
           else if (modeUpper === 'DPOL') modePatterns = ['DPOL', 'DEPOL'];
           else if (modeUpper === 'INST') modePatterns = ['INST', 'INSTANT'];
           else if (modeUpper === 'NORMAL') modePatterns = ['NORMAL'];

@@ -189,6 +189,7 @@ router.get('/', authenticateToken, async (req, res) => {
           _id: telemetryObj._id,
           deviceId: telemetryObj.deviceId,
           timestamp: formatTimestamp(telemetryObj.timestamp), // Send as FORMATTED STRING, NOT Date object
+          receivedAt: telemetryObj.receivedAt || telemetryObj._id?.getTimestamp?.() || telemetryObj.timestamp,
           event: telemetryObj.event,
           status: 'online',  // ✅ Status is always 'online' when data exists in telemetry
           location: telemetryObj.location,
@@ -384,6 +385,7 @@ router.get('/latest', authenticateToken, async (req, res) => {
           _id: telemetry._id,
           deviceId: telemetry.deviceId,
           timestamp: formatTimestamp(telemetry.timestamp), // Send as FORMATTED STRING
+          receivedAt: telemetry.receivedAt || telemetry._id?.getTimestamp?.() || telemetry.timestamp,
           event: telemetry.event,
           status: telemetry.status,
           location: telemetry.location,

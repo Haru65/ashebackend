@@ -119,14 +119,20 @@ const toMapCurrentData = (source = {}) => {
 const getMapDeviceDto = async (device, latestTelemetry = null) => {
   const telemetryData = getTelemetryObject(latestTelemetry?.data);
   const currentData = toMapCurrentData(telemetryData);
-  const rawLocation = latestTelemetry?.location || device.location || 'N/A';
-  const locationCoordinates = parseCoordinatePair(rawLocation);
+  const telemetryLocation = latestTelemetry?.location || null;
+  const configuredLocation = device.location || null;
+  const telemetryLocationCoordinates = parseCoordinatePair(telemetryLocation);
   const telemetryCoordinates = getCoordinateFromData(currentData);
-  const coordinates = locationCoordinates || telemetryCoordinates;
+  const configuredLocationCoordinates = parseCoordinatePair(configuredLocation);
+  const coordinates = telemetryLocationCoordinates
+    || telemetryCoordinates
+    || configuredLocationCoordinates;
+  const rawLocation = telemetryLocation || configuredLocation || 'N/A';
   let locationName = rawLocation;
 
-  if (locationCoordinates) {
-    locationName = await reverseGeocode(locationCoordinates.latitude, locationCoordinates.longitude);
+  if (coordinates) {
+    locationName = await reverseGeocode(coordinates.latitude, coordinates.longitude)
+      || rawLocation;
   }
 
   // Device.status is maintained by the status monitor. Telemetry.status
@@ -142,6 +148,7 @@ const getMapDeviceDto = async (device, latestTelemetry = null) => {
     location: locationName,
     locationName,
     rawLocation,
+    hasKnownLocation: Boolean(coordinates),
     status,
     isActive: status === 'online',
     lastSeen,

@@ -186,9 +186,9 @@ function transformDeviceData(payload, topic) {
     'Battery STATUS': params['Battery STATUS'] || params.BATTERY_STATUS,
     BATTERY_STATUS: params['Battery STATUS'] || params.BATTERY_STATUS,
     // Include runtime/OnTime for display (from device - DO NOT calculate independently)
-    OnTime: params.OnTime || params['OnTime'] || params['RUN TIME'] || params.RUN_TIME,
-    'RUN TIME': params['RUN TIME'] || params.RUN_TIME || params.OnTime || params['OnTime'],
-    RUN_TIME: params['RUN TIME'] || params.RUN_TIME || params.OnTime || params['OnTime']
+    OnTime: params.OnTime ?? params.onTime ?? params['ON TIME'] ?? params['RUN TIME'] ?? params.RUN_TIME,
+    'RUN TIME': params['RUN TIME'] ?? params.RUN_TIME ?? params.OnTime ?? params.onTime ?? params['ON TIME'],
+    RUN_TIME: params['RUN TIME'] ?? params.RUN_TIME ?? params.OnTime ?? params.onTime ?? params['ON TIME']
   };
 }
 

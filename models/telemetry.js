@@ -13,6 +13,13 @@ const telemetrySchema = new mongoose.Schema({
     default: Date.now,
     index: true
   },
+  // Server receipt time is independent of the clock reported by the device.
+  // Use this field for activity/online calculations.
+  receivedAt: {
+    type: Date,
+    default: Date.now,
+    index: true
+  },
   event: {
     type: String,
     default: "NORMAL"

@@ -35,14 +35,38 @@ const normalizeMapCoordinates = (latitudeValue, longitudeValue) => {
   return null;
 };
 
+const parseCoordinateComponent = (value) => {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+
+  const coordinate = String(value).trim();
+  const decimal = coordinate.match(/^[-+]?\d+(?:\.\d+)?$/);
+  if (decimal) return Number(coordinate);
+
+  // Supports 18°59'N, 18°59.5'N and 18°59'30"N.
+  const dms = coordinate.match(
+    /^(\d{1,3})°\s*(\d+(?:\.\d+)?)\s*['′]?\s*(?:(\d+(?:\.\d+)?)\s*["″]?)?\s*([NSEW])$/i
+  );
+  if (!dms) return null;
+
+  const degrees = Number(dms[1]);
+  const minutes = Number(dms[2]);
+  const seconds = dms[3] ? Number(dms[3]) : 0;
+  if (minutes >= 60 || seconds >= 60) return null;
+
+  let result = degrees + (minutes / 60) + (seconds / 3600);
+  if (['S', 'W'].includes(dms[4].toUpperCase())) result *= -1;
+  return Number(result.toFixed(6));
+};
+
 const parseCoordinatePair = (value) => {
   if (typeof value !== 'string') return null;
 
-  const match = value.match(/^(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)$/);
-  if (!match) return null;
+  const parts = value.split(',').map(part => part.trim());
+  if (parts.length !== 2) return null;
 
-  const latitude = parseFloat(match[1]);
-  const longitude = parseFloat(match[2]);
+  const latitude = parseCoordinateComponent(parts[0]);
+  const longitude = parseCoordinateComponent(parts[1]);
 
   return normalizeMapCoordinates(latitude, longitude);
 };
@@ -55,8 +79,8 @@ const getCoordinateFromData = (currentData = {}) => {
     return null;
   }
 
-  const parsedLatitude = parseFloat(latitude);
-  const parsedLongitude = parseFloat(longitude);
+  const parsedLatitude = parseCoordinateComponent(latitude);
+  const parsedLongitude = parseCoordinateComponent(longitude);
 
   return normalizeMapCoordinates(parsedLatitude, parsedLongitude);
 };
